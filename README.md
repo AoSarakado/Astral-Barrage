@@ -26,10 +26,10 @@ cmake --build build --config Debug
 ```
 
 The build copies `assets/background/kerr_newman.mpg` beside the executable.
-Press `A` / `D` or the left and right arrow keys to move along the lane. Hold
-`Space` to fire cyan bolts to the right while dodging orange enemy rounds.
-Destroy the enemy core to win. Press `R` after a win or loss to restart, or
-press `Escape` to exit.
+Use `WASD` or the arrow keys to move within the outlined area. Hold `Space`
+to fire cyan bolts to the right. Dodge the orange volleys and line up a shot
+with the enemy core to damage it. Destroy the core to win. Press `R` after a
+win or loss to restart, or press `Escape` to exit.
 
 The video is 1280 × 720, 24 FPS, four seconds long, and loops without audio.
 The runtime decodes it on a worker thread, uploads each new frame to a raylib

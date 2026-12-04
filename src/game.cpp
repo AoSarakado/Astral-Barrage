@@ -7,10 +7,15 @@
 namespace {
 
 constexpr double simulationStep = 1.0 / 120.0;
-constexpr float laneStart = 42.0f;
+constexpr float playerAreaLeft = 32.0f;
+constexpr float playerAreaTop = 116.0f;
+constexpr float playerAreaBottomInset = 80.0f;
 constexpr int playerMaxHealth = 3;
 constexpr int enemyMaxHealth = 28;
 constexpr float playerSpeed = 420.0f;
+constexpr float playerNose = 28.0f;
+constexpr float playerTail = 18.0f;
+constexpr float playerHalfHeight = 18.0f;
 constexpr float playerHitRadius = 9.0f;
 constexpr float enemyHitRadius = 36.0f;
 constexpr float playerBulletRadius = 5.0f;
@@ -20,7 +25,7 @@ constexpr float enemyBulletSpeed = 450.0f;
 constexpr float playerFireInterval = 0.18f;
 constexpr float firstVolleyDelay = 0.90f;
 constexpr float enemyVolleyInterval = 1.08f;
-constexpr float volleyOffsets[] = { -132.0f, 0.0f, 132.0f };
+constexpr float volleyAngles[] = { -12.0f * DEG2RAD, 0.0f, 12.0f * DEG2RAD };
 constexpr float playerHitRecovery = 0.58f;
 constexpr float enemyHitFlashDuration = 0.12f;
 
@@ -31,7 +36,7 @@ constexpr Color outlineColor{ 7, 14, 23, 255 };
 constexpr Color panelColor{ 10, 20, 31, 238 };
 constexpr Color mutedText{ 173, 196, 210, 255 };
 constexpr Color emptyHealthColor{ 41, 57, 70, 255 };
-constexpr Color laneColor{ 145, 195, 219, 140 };
+constexpr Color playerAreaColor{ 145, 195, 219, 120 };
 
 void drawCenteredText(const char* text, int centerX, int y, int fontSize, Color color)
 {
@@ -42,9 +47,10 @@ void drawCenteredText(const char* text, int centerX, int y, int fontSize, Color 
 
 Game::Game(int screenWidth, int screenHeight)
     : screenWidth_(screenWidth), screenHeight_(screenHeight),
-      laneEnd_(screenWidth * 0.66f),
-      enemyPosition_{ screenWidth * 0.88f, screenHeight * 0.60f },
-      cannonPosition_{ enemyPosition_.x, enemyPosition_.y - screenHeight * 0.235f }
+      playerArea_{ playerAreaLeft, playerAreaTop, screenWidth * 0.66f - playerAreaLeft,
+                   screenHeight - playerAreaTop - playerAreaBottomInset },
+      enemyPosition_{ screenWidth * 0.88f, playerArea_.y + playerArea_.height * 0.5f },
+      cannonPosition_{ enemyPosition_.x - enemyHitRadius - 18.0f, enemyPosition_.y }
 {
     resetRound();
 }
@@ -76,7 +82,12 @@ void Game::update()
 
     const bool left = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT);
     const bool right = IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT);
-    const int moveDirection = static_cast<int>(right) - static_cast<int>(left);
+    const bool up = IsKeyDown(KEY_W) || IsKeyDown(KEY_UP);
+    const bool down = IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN);
+    const Vector2 moveDirection = Vector2Normalize({
+        static_cast<float>(right) - static_cast<float>(left),
+        static_cast<float>(down) - static_cast<float>(up)
+    });
     const bool firing = IsKeyDown(KEY_SPACE);
 
     pendingSeconds_ += GetFrameTime();
@@ -86,27 +97,29 @@ void Game::update()
     }
 }
 
-void Game::simulate(float seconds, int moveDirection, bool firing)
+void Game::simulate(float seconds, Vector2 moveDirection, bool firing)
 {
-    playerPosition_.x = Clamp(playerPosition_.x + moveDirection * playerSpeed * seconds,
-                              laneStart, laneEnd_);
+    const Vector2 nextPosition = Vector2Add(playerPosition_, Vector2Scale(moveDirection, playerSpeed * seconds));
+    const Vector2 minPosition{ playerArea_.x + playerTail, playerArea_.y + playerHalfHeight };
+    const Vector2 maxPosition{ playerArea_.x + playerArea_.width - playerNose,
+                               playerArea_.y + playerArea_.height - playerHalfHeight };
+    playerPosition_ = Vector2Clamp(nextPosition, minPosition, maxPosition);
     playerInvulnerability_ = std::max(0.0f, playerInvulnerability_ - seconds);
     enemyHitFlash_ = std::max(0.0f, enemyHitFlash_ - seconds);
 
     playerFireCooldown_ = std::max(0.0f, playerFireCooldown_ - seconds);
     if (firing && playerFireCooldown_ == 0.0f) {
-        bullets_.push_back({ { playerPosition_.x + 26.0f, playerPosition_.y },
+        bullets_.push_back({ { playerPosition_.x + playerNose, playerPosition_.y },
                              { playerBulletSpeed, 0.0f }, Shooter::Player });
         playerFireCooldown_ = playerFireInterval;
     }
 
     enemyFireCooldown_ -= seconds;
     if (enemyFireCooldown_ <= 0.0f) {
-        for (const float offset : volleyOffsets) {
-            const Vector2 crossing{ playerPosition_.x + offset, playerPosition_.y };
-            const Vector2 direction = Vector2Normalize(Vector2Subtract(crossing, cannonPosition_));
-            bullets_.push_back({ cannonPosition_, Vector2Scale(direction, enemyBulletSpeed),
-                                 Shooter::Enemy });
+        const Vector2 aim = Vector2Normalize(Vector2Subtract(playerPosition_, cannonPosition_));
+        for (const float angle : volleyAngles) {
+            const Vector2 velocity = Vector2Scale(Vector2Rotate(aim, angle), enemyBulletSpeed);
+            bullets_.push_back({ cannonPosition_, velocity, Shooter::Enemy });
         }
         enemyFireCooldown_ += enemyVolleyInterval;
     }
@@ -142,17 +155,16 @@ void Game::simulate(float seconds, int moveDirection, bool firing)
 
 void Game::draw() const
 {
-    const float laneY = playerPosition_.y;
-    DrawLineEx({ laneStart, laneY }, { laneEnd_, laneY }, 3.0f, outlineColor);
-    DrawLineEx({ laneStart, laneY }, { laneEnd_, laneY }, 1.0f, laneColor);
-    DrawLineEx({ laneStart, laneY - 10.0f }, { laneStart, laneY + 10.0f }, 2.0f, laneColor);
-    DrawLineEx({ laneEnd_, laneY - 10.0f }, { laneEnd_, laneY + 10.0f }, 2.0f, laneColor);
+    DrawRectangleLinesEx(playerArea_, 2.0f, outlineColor);
+    DrawRectangleLinesEx(playerArea_, 1.0f, playerAreaColor);
 
     const float playerX = playerPosition_.x;
-    DrawTriangle({ playerX + 28.0f, laneY }, { playerX - 18.0f, laneY - 18.0f },
-                 { playerX - 18.0f, laneY + 18.0f }, outlineColor);
-    DrawTriangle({ playerX + 22.0f, laneY }, { playerX - 14.0f, laneY - 12.0f },
-                 { playerX - 14.0f, laneY + 12.0f }, playerColor);
+    const float playerY = playerPosition_.y;
+    DrawTriangle({ playerX + playerNose, playerY },
+                 { playerX - playerTail, playerY - playerHalfHeight },
+                 { playerX - playerTail, playerY + playerHalfHeight }, outlineColor);
+    DrawTriangle({ playerX + 22.0f, playerY }, { playerX - 14.0f, playerY - 12.0f },
+                 { playerX - 14.0f, playerY + 12.0f }, playerColor);
     DrawCircleV(playerPosition_, playerHitRadius + 2.0f, outlineColor);
     DrawCircleV(playerPosition_, playerHitRadius,
                 playerInvulnerability_ > 0.0f ? enemyCoreColor : RAYWHITE);
@@ -196,7 +208,7 @@ void Game::draw() const
     DrawRectangle(enemyHudX, 68, enemyBarWidth, 12, emptyHealthColor);
     DrawRectangle(enemyHudX, 68, enemyBarWidth * enemyHealth_ / enemyMaxHealth, 12, enemyColor);
 
-    const char* controls = "A / D  or  LEFT / RIGHT   Move     SPACE   Fire";
+    const char* controls = "WASD / ARROWS   Move     SPACE   Fire";
     const int footerY = screenHeight_ - 64;
     DrawRectangle(32, footerY, MeasureText(controls, 18) + 32, 36, panelColor);
     DrawText(controls, 48, footerY + 9, 18, RAYWHITE);
