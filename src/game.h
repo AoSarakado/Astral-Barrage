@@ -21,12 +21,12 @@ private:
     };
 
     void resetRound();
-    void simulate(float seconds, int moveDirection, bool firing);
+    void simulate(float seconds, Vector2 moveDirection, bool firing);
     bool roundOver() const;
 
     int screenWidth_;
     int screenHeight_;
-    float laneEnd_;
+    Rectangle playerArea_;
     Vector2 enemyPosition_;
     Vector2 cannonPosition_;
     Vector2 playerPosition_;
