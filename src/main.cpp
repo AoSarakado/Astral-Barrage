@@ -109,13 +109,24 @@ int main()
 
     std::atomic<bool> running{ true };
     std::thread decoder([&] {
+        using clock = std::chrono::steady_clock;
         const auto interval = std::chrono::duration<double>(frameSeconds);
-        auto nextFrame = std::chrono::steady_clock::now() + interval;
+        const auto start = clock::now();
+        long long frameIndex = 0;
         while (running.load()) {
-            std::this_thread::sleep_until(nextFrame);
+            // 每帧的目标时刻由墙钟直接推出，长期播放不会累积漂移
+            ++frameIndex;
+            const auto target =
+                start + std::chrono::duration_cast<clock::duration>(interval * frameIndex);
+            std::this_thread::sleep_until(target);
             if (!running.load()) break;
+
+            // 系统卡顿或窗口被拖动后，不连续补帧，直接重新对齐节奏
+            const double lateSeconds = std::chrono::duration<double>(clock::now() - target).count();
+            if (lateSeconds > 4.0 * frameSeconds) {
+                frameIndex += static_cast<long long>(lateSeconds / frameSeconds);
+            }
             plm_decode(player, frameSeconds);
-            nextFrame += std::chrono::duration_cast<std::chrono::steady_clock::duration>(interval);
         }
     });
 
