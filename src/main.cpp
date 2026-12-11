@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -48,6 +49,48 @@ bool uploadPendingFrame(VideoFrames& frames, Texture2D texture)
     }
     UpdateTexture(texture, frames.uploading.data());
     return true;
+}
+
+// 无需外部音频资源：合成一段 0.1 秒、音高下滑的受击音
+Wave buildHitWave()
+{
+    constexpr int sampleRate = 44100;
+    constexpr int frameCount = 4410;
+    Wave wave{};
+    wave.frameCount = frameCount;
+    wave.sampleRate = sampleRate;
+    wave.sampleSize = 16;
+    wave.channels = 1;
+    short* frames = static_cast<short*>(MemAlloc(sizeof(short) * frameCount));
+    for (int i = 0; i < frameCount; ++i) {
+        const float t = static_cast<float>(i) / sampleRate;
+        const float fade = 1.0f - static_cast<float>(i) / frameCount;
+        const float phase = 2.0f * 3.14159265f * (520.0f - 1800.0f * t) * t;
+        frames[i] = static_cast<short>(std::sin(phase) * fade * fade * 14000.0f);
+    }
+    wave.data = frames;
+    return wave;
+}
+
+// 打中敌机的轻响：0.05 秒、音高更高、更短更轻，避免和受击音混淆
+Wave buildTickWave()
+{
+    constexpr int sampleRate = 44100;
+    constexpr int frameCount = 2205;
+    Wave wave{};
+    wave.frameCount = frameCount;
+    wave.sampleRate = sampleRate;
+    wave.sampleSize = 16;
+    wave.channels = 1;
+    short* frames = static_cast<short*>(MemAlloc(sizeof(short) * frameCount));
+    for (int i = 0; i < frameCount; ++i) {
+        const float t = static_cast<float>(i) / sampleRate;
+        const float fade = 1.0f - static_cast<float>(i) / frameCount;
+        const float phase = 2.0f * 3.14159265f * (1650.0f - 5200.0f * t) * t;
+        frames[i] = static_cast<short>(std::sin(phase) * fade * fade * fade * 7000.0f);
+    }
+    wave.data = frames;
+    return wave;
 }
 
 } // namespace
@@ -131,13 +174,42 @@ int main()
     });
 
     Game game(screenWidth, screenHeight);
+
+    // 受击音效：音频设备不可用时静默跳过，不影响游戏
+    InitAudioDevice();
+    Sound hitSound{};
+    Sound tickSound{};
+    bool hasHitSound = false;
+    bool hasTickSound = false;
+    if (IsAudioDeviceReady()) {
+        Wave hitWave = buildHitWave();
+        hitSound = LoadSoundFromWave(hitWave);
+        UnloadWave(hitWave);
+        hasHitSound = hitSound.frameCount > 0;
+        if (hasHitSound) game.setHitSound(hitSound);
+
+        Wave tickWave = buildTickWave();
+        tickSound = LoadSoundFromWave(tickWave);
+        UnloadWave(tickWave);
+        hasTickSound = tickSound.frameCount > 0;
+        if (hasTickSound) game.setEnemyHitSound(tickSound);
+    }
+
     SetTargetFPS(60);
     while (!WindowShouldClose()) {
         game.update();
         uploadPendingFrame(frames, background);
+
+        // 命中反馈：整屏（背景与游戏层）一起抖动，0.1~0.3 秒内衰减
+        Camera2D camera{};
+        camera.offset = game.shakeOffset();
+        camera.zoom = 1.0f;
+
         BeginDrawing();
+        BeginMode2D(camera);
         DrawTexture(background, 0, 0, WHITE);
         game.draw();
+        EndMode2D();
         EndDrawing();
     }
 
@@ -145,6 +217,9 @@ int main()
     decoder.join();
     UnloadTexture(background);
     plm_destroy(player);
+    if (hasHitSound) UnloadSound(hitSound);
+    if (hasTickSound) UnloadSound(tickSound);
+    CloseAudioDevice();
     CloseWindow();
     return EXIT_SUCCESS;
 }
