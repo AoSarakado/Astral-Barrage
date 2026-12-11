@@ -30,6 +30,7 @@ private:
     const char* currentPatternName() const;
     void fireEnemyVolley();
     void addShake(float seconds, float magnitude);
+    void decayShake(float dt);
 
 public:
     Vector2 shakeOffset() const;

@@ -175,8 +175,17 @@ bool Game::roundOver() const
     return playerHealth_ == 0 || enemyHealth_ == 0;
 }
 
+void Game::decayShake(float dt)
+{
+    shakeSeconds_ = std::max(0.0f, shakeSeconds_ - dt);
+}
+
 void Game::update()
 {
+    // Decay the shake before the round-over check, so a killing hit still settles instead of
+    // shaking forever on the result screen.
+    decayShake(static_cast<float>(GetFrameTime()));
+
     if (roundOver()) {
         if (IsKeyPressed(KEY_R)) resetRound();
         return;
@@ -193,7 +202,6 @@ void Game::update()
     const bool firing = IsKeyDown(KEY_SPACE);
 
     pendingSeconds_ += GetFrameTime();
-    shakeSeconds_ = std::max(0.0f, shakeSeconds_ - static_cast<float>(GetFrameTime()));
     while (pendingSeconds_ >= simulationStep && !roundOver()) {
         simulate(static_cast<float>(simulationStep), moveDirection, firing);
         pendingSeconds_ -= simulationStep;
