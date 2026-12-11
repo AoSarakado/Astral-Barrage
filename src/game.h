@@ -13,7 +13,7 @@ public:
 
 private:
     enum class Shooter { Player, Enemy };
-    enum class EnemyPattern { Fan };
+    enum class EnemyPattern { Fan, Straight };
 
     struct Bullet {
         Vector2 position;

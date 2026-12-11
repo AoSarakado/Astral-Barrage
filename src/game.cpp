@@ -25,6 +25,8 @@ constexpr float enemyBulletSpeed = 450.0f;
 constexpr float playerFireInterval = 0.18f;
 constexpr float firstVolleyDelay = 0.90f;
 constexpr float fanVolleyInterval = 1.08f;
+constexpr float straightVolleyInterval = 0.85f;
+constexpr float straightBulletSpeed = 620.0f;
 constexpr float volleyAngles[] = { -12.0f * DEG2RAD, 0.0f, 12.0f * DEG2RAD };
 constexpr float playerHitRecovery = 0.58f;
 constexpr float enemyHitFlashDuration = 0.12f;
@@ -71,11 +73,19 @@ void Game::resetRound()
 
 Game::EnemyPattern Game::currentPattern() const
 {
-    return EnemyPattern::Fan;
+    // 血量掉到三分之二以下后，敌机改用直射弹
+    if (enemyHealth_ * 3 > enemyMaxHealth * 2) return EnemyPattern::Fan;
+    return EnemyPattern::Straight;
 }
 
 float Game::currentPatternInterval() const
 {
+    switch (currentPattern()) {
+    case EnemyPattern::Fan:
+        return fanVolleyInterval;
+    case EnemyPattern::Straight:
+        return straightVolleyInterval;
+    }
     return fanVolleyInterval;
 }
 
@@ -84,6 +94,8 @@ const char* Game::currentPatternName() const
     switch (currentPattern()) {
     case EnemyPattern::Fan:
         return "FAN";
+    case EnemyPattern::Straight:
+        return "STRAIGHT";
     }
     return "FAN";
 }
@@ -97,6 +109,9 @@ void Game::fireEnemyVolley()
             const Vector2 velocity = Vector2Scale(Vector2Rotate(aim, angle), enemyBulletSpeed);
             bullets_.push_back({ cannonPosition_, velocity, Shooter::Enemy });
         }
+        break;
+    case EnemyPattern::Straight:
+        bullets_.push_back({ cannonPosition_, Vector2Scale(aim, straightBulletSpeed), Shooter::Enemy });
         break;
     }
 }
