@@ -72,6 +72,27 @@ Wave buildHitWave()
     return wave;
 }
 
+// 打中敌机的轻响：0.05 秒、音高更高、更短更轻，避免和受击音混淆
+Wave buildTickWave()
+{
+    constexpr int sampleRate = 44100;
+    constexpr int frameCount = 2205;
+    Wave wave{};
+    wave.frameCount = frameCount;
+    wave.sampleRate = sampleRate;
+    wave.sampleSize = 16;
+    wave.channels = 1;
+    short* frames = static_cast<short*>(MemAlloc(sizeof(short) * frameCount));
+    for (int i = 0; i < frameCount; ++i) {
+        const float t = static_cast<float>(i) / sampleRate;
+        const float fade = 1.0f - static_cast<float>(i) / frameCount;
+        const float phase = 2.0f * 3.14159265f * (1650.0f - 5200.0f * t) * t;
+        frames[i] = static_cast<short>(std::sin(phase) * fade * fade * fade * 7000.0f);
+    }
+    wave.data = frames;
+    return wave;
+}
+
 } // namespace
 
 int main()
@@ -157,13 +178,21 @@ int main()
     // 受击音效：音频设备不可用时静默跳过，不影响游戏
     InitAudioDevice();
     Sound hitSound{};
+    Sound tickSound{};
     bool hasHitSound = false;
+    bool hasTickSound = false;
     if (IsAudioDeviceReady()) {
         Wave hitWave = buildHitWave();
         hitSound = LoadSoundFromWave(hitWave);
         UnloadWave(hitWave);
         hasHitSound = hitSound.frameCount > 0;
         if (hasHitSound) game.setHitSound(hitSound);
+
+        Wave tickWave = buildTickWave();
+        tickSound = LoadSoundFromWave(tickWave);
+        UnloadWave(tickWave);
+        hasTickSound = tickSound.frameCount > 0;
+        if (hasTickSound) game.setEnemyHitSound(tickSound);
     }
 
     SetTargetFPS(60);
@@ -189,6 +218,7 @@ int main()
     UnloadTexture(background);
     plm_destroy(player);
     if (hasHitSound) UnloadSound(hitSound);
+    if (hasTickSound) UnloadSound(tickSound);
     CloseAudioDevice();
     CloseWindow();
     return EXIT_SUCCESS;

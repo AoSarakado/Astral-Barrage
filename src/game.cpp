@@ -61,7 +61,7 @@ Game::Game(int screenWidth, int screenHeight)
                    screenHeight - playerAreaTop - playerAreaBottomInset },
       enemyPosition_{ screenWidth * 0.88f, playerArea_.y + playerArea_.height * 0.5f },
       cannonPosition_{ enemyPosition_.x - enemyHitRadius - 18.0f, enemyPosition_.y },
-      hitSound_{}, hasHitSound_(false)
+      hitSound_{}, hasHitSound_(false), enemyHitSound_{}, hasEnemyHitSound_(false)
 {
     resetRound();
 }
@@ -87,6 +87,12 @@ void Game::setHitSound(Sound sound)
 {
     hitSound_ = sound;
     hasHitSound_ = true;
+}
+
+void Game::setEnemyHitSound(Sound sound)
+{
+    enemyHitSound_ = sound;
+    hasEnemyHitSound_ = true;
 }
 
 void Game::addShake(float seconds, float magnitude)
@@ -246,6 +252,7 @@ void Game::simulate(float seconds, Vector2 moveDirection, bool firing)
                 --enemyHealth_;
                 enemyHitFlash_ = enemyHitFlashDuration;
                 addShake(enemyHitShakeSeconds, enemyHitShakeMagnitude);
+                if (hasEnemyHitSound_) PlaySound(enemyHitSound_);
             } else if (playerInvulnerability_ == 0.0f) {
                 --playerHealth_;
                 playerInvulnerability_ = playerHitRecovery;
