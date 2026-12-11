@@ -26,7 +26,10 @@ constexpr float playerFireInterval = 0.18f;
 constexpr float firstVolleyDelay = 0.90f;
 constexpr float fanVolleyInterval = 1.08f;
 constexpr float straightVolleyInterval = 0.85f;
+constexpr float spiralVolleyInterval = 0.50f;
 constexpr float straightBulletSpeed = 620.0f;
+constexpr float spiralBulletSpeed = 380.0f;
+constexpr float spiralStep = 37.0f * DEG2RAD;
 constexpr float volleyAngles[] = { -12.0f * DEG2RAD, 0.0f, 12.0f * DEG2RAD };
 constexpr float playerHitRecovery = 0.58f;
 constexpr float enemyHitFlashDuration = 0.12f;
@@ -73,9 +76,10 @@ void Game::resetRound()
 
 Game::EnemyPattern Game::currentPattern() const
 {
-    // 血量掉到三分之二以下后，敌机改用直射弹
+    // full to two-thirds: fan; below two-thirds: straight; below one-third: spiral
     if (enemyHealth_ * 3 > enemyMaxHealth * 2) return EnemyPattern::Fan;
-    return EnemyPattern::Straight;
+    if (enemyHealth_ * 3 > enemyMaxHealth) return EnemyPattern::Straight;
+    return EnemyPattern::Spiral;
 }
 
 float Game::currentPatternInterval() const
@@ -85,6 +89,8 @@ float Game::currentPatternInterval() const
         return fanVolleyInterval;
     case EnemyPattern::Straight:
         return straightVolleyInterval;
+    case EnemyPattern::Spiral:
+        return spiralVolleyInterval;
     }
     return fanVolleyInterval;
 }
@@ -96,6 +102,8 @@ const char* Game::currentPatternName() const
         return "FAN";
     case EnemyPattern::Straight:
         return "STRAIGHT";
+    case EnemyPattern::Spiral:
+        return "SPIRAL";
     }
     return "FAN";
 }
@@ -113,6 +121,16 @@ void Game::fireEnemyVolley()
     case EnemyPattern::Straight:
         bullets_.push_back({ cannonPosition_, Vector2Scale(aim, straightBulletSpeed), Shooter::Enemy });
         break;
+    case EnemyPattern::Spiral: {
+        // rotate 37 degrees per volley around the aim direction, firing a pair in opposite directions
+        const Vector2 base = Vector2Rotate(aim, spiralPhase_);
+        bullets_.push_back({ cannonPosition_, Vector2Scale(base, spiralBulletSpeed), Shooter::Enemy });
+        bullets_.push_back({ cannonPosition_, Vector2Scale(Vector2Rotate(base, PI), spiralBulletSpeed),
+                             Shooter::Enemy });
+        spiralPhase_ += spiralStep;
+        if (spiralPhase_ > 2.0f * PI) spiralPhase_ -= 2.0f * PI;
+        break;
+    }
     }
 }
 
