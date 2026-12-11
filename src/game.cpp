@@ -3,6 +3,7 @@
 #include "raymath.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -33,6 +34,10 @@ constexpr float spiralStep = 37.0f * DEG2RAD;
 constexpr float volleyAngles[] = { -12.0f * DEG2RAD, 0.0f, 12.0f * DEG2RAD };
 constexpr float playerHitRecovery = 0.58f;
 constexpr float enemyHitFlashDuration = 0.12f;
+constexpr float enemyHitShakeSeconds = 0.12f;
+constexpr float enemyHitShakeMagnitude = 4.0f;
+constexpr float playerHitShakeSeconds = 0.28f;
+constexpr float playerHitShakeMagnitude = 11.0f;
 
 constexpr Color playerColor{ 100, 238, 255, 255 };
 constexpr Color enemyColor{ 255, 143, 76, 255 };
@@ -71,7 +76,31 @@ void Game::resetRound()
     playerInvulnerability_ = 0.0f;
     enemyHitFlash_ = 0.0f;
     spiralPhase_ = 0.0f;
+    shakeSeconds_ = 0.0f;
+    shakeDuration_ = 0.0f;
+    shakeMagnitude_ = 0.0f;
     pendingSeconds_ = 0.0;
+}
+
+void Game::addShake(float seconds, float magnitude)
+{
+    // Stronger shake wins; shorter shakes do not cancel a longer one
+    if (magnitude >= shakeMagnitude_ || shakeSeconds_ <= 0.0f) {
+        shakeSeconds_ = seconds;
+        shakeDuration_ = seconds;
+        shakeMagnitude_ = magnitude;
+        return;
+    }
+    shakeSeconds_ = std::max(shakeSeconds_, seconds);
+}
+
+Vector2 Game::shakeOffset() const
+{
+    if (shakeSeconds_ <= 0.0f || shakeDuration_ <= 0.0f) return { 0.0f, 0.0f };
+    const float fade = std::clamp(shakeSeconds_ / shakeDuration_, 0.0f, 1.0f);
+    const float amplitude = shakeMagnitude_ * fade;
+    const float angle = static_cast<float>(GetRandomValue(0, 359)) * DEG2RAD;
+    return { std::cos(angle) * amplitude, std::sin(angle) * amplitude };
 }
 
 Game::EnemyPattern Game::currentPattern() const
@@ -157,6 +186,7 @@ void Game::update()
     const bool firing = IsKeyDown(KEY_SPACE);
 
     pendingSeconds_ += GetFrameTime();
+    shakeSeconds_ = std::max(0.0f, shakeSeconds_ - static_cast<float>(GetFrameTime()));
     while (pendingSeconds_ >= simulationStep && !roundOver()) {
         simulate(static_cast<float>(simulationStep), moveDirection, firing);
         pendingSeconds_ -= simulationStep;
@@ -200,9 +230,11 @@ void Game::simulate(float seconds, Vector2 moveDirection, bool firing)
             if (!hostile) {
                 --enemyHealth_;
                 enemyHitFlash_ = enemyHitFlashDuration;
+                addShake(enemyHitShakeSeconds, enemyHitShakeMagnitude);
             } else if (playerInvulnerability_ == 0.0f) {
                 --playerHealth_;
                 playerInvulnerability_ = playerHitRecovery;
+                addShake(playerHitShakeSeconds, playerHitShakeMagnitude);
             }
         }
 

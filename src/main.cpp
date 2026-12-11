@@ -135,9 +135,17 @@ int main()
     while (!WindowShouldClose()) {
         game.update();
         uploadPendingFrame(frames, background);
+
+        // 命中反馈：整屏（背景与游戏层）一起抖动，0.1~0.3 秒内衰减
+        Camera2D camera{};
+        camera.offset = game.shakeOffset();
+        camera.zoom = 1.0f;
+
         BeginDrawing();
+        BeginMode2D(camera);
         DrawTexture(background, 0, 0, WHITE);
         game.draw();
+        EndMode2D();
         EndDrawing();
     }
 

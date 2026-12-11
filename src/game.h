@@ -29,7 +29,12 @@ private:
     float currentPatternInterval() const;
     const char* currentPatternName() const;
     void fireEnemyVolley();
+    void addShake(float seconds, float magnitude);
 
+public:
+    Vector2 shakeOffset() const;
+
+private:
     int screenWidth_;
     int screenHeight_;
     Rectangle playerArea_;
@@ -44,5 +49,8 @@ private:
     float playerInvulnerability_;
     float enemyHitFlash_;
     float spiralPhase_;
+    float shakeSeconds_;
+    float shakeDuration_;
+    float shakeMagnitude_;
     double pendingSeconds_;
 };
