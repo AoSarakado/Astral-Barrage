@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -48,6 +49,27 @@ bool uploadPendingFrame(VideoFrames& frames, Texture2D texture)
     }
     UpdateTexture(texture, frames.uploading.data());
     return true;
+}
+
+// 无需外部音频资源：合成一段 0.1 秒、音高下滑的受击音
+Wave buildHitWave()
+{
+    constexpr int sampleRate = 44100;
+    constexpr int frameCount = 4410;
+    Wave wave{};
+    wave.frameCount = frameCount;
+    wave.sampleRate = sampleRate;
+    wave.sampleSize = 16;
+    wave.channels = 1;
+    short* frames = static_cast<short*>(MemAlloc(sizeof(short) * frameCount));
+    for (int i = 0; i < frameCount; ++i) {
+        const float t = static_cast<float>(i) / sampleRate;
+        const float fade = 1.0f - static_cast<float>(i) / frameCount;
+        const float phase = 2.0f * 3.14159265f * (520.0f - 1800.0f * t) * t;
+        frames[i] = static_cast<short>(std::sin(phase) * fade * fade * 14000.0f);
+    }
+    wave.data = frames;
+    return wave;
 }
 
 } // namespace
@@ -131,6 +153,19 @@ int main()
     });
 
     Game game(screenWidth, screenHeight);
+
+    // 受击音效：音频设备不可用时静默跳过，不影响游戏
+    InitAudioDevice();
+    Sound hitSound{};
+    bool hasHitSound = false;
+    if (IsAudioDeviceReady()) {
+        Wave hitWave = buildHitWave();
+        hitSound = LoadSoundFromWave(hitWave);
+        UnloadWave(hitWave);
+        hasHitSound = hitSound.frameCount > 0;
+        if (hasHitSound) game.setHitSound(hitSound);
+    }
+
     SetTargetFPS(60);
     while (!WindowShouldClose()) {
         game.update();
@@ -153,6 +188,8 @@ int main()
     decoder.join();
     UnloadTexture(background);
     plm_destroy(player);
+    if (hasHitSound) UnloadSound(hitSound);
+    CloseAudioDevice();
     CloseWindow();
     return EXIT_SUCCESS;
 }

@@ -33,6 +33,7 @@ private:
 
 public:
     Vector2 shakeOffset() const;
+    void setHitSound(Sound sound);
 
 private:
     int screenWidth_;
@@ -52,5 +53,7 @@ private:
     float shakeSeconds_;
     float shakeDuration_;
     float shakeMagnitude_;
+    Sound hitSound_;
+    bool hasHitSound_;
     double pendingSeconds_;
 };
