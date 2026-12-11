@@ -24,7 +24,7 @@ constexpr float playerBulletSpeed = 820.0f;
 constexpr float enemyBulletSpeed = 450.0f;
 constexpr float playerFireInterval = 0.18f;
 constexpr float firstVolleyDelay = 0.90f;
-constexpr float enemyVolleyInterval = 1.08f;
+constexpr float fanVolleyInterval = 1.08f;
 constexpr float volleyAngles[] = { -12.0f * DEG2RAD, 0.0f, 12.0f * DEG2RAD };
 constexpr float playerHitRecovery = 0.58f;
 constexpr float enemyHitFlashDuration = 0.12f;
@@ -65,7 +65,40 @@ void Game::resetRound()
     enemyFireCooldown_ = firstVolleyDelay;
     playerInvulnerability_ = 0.0f;
     enemyHitFlash_ = 0.0f;
+    spiralPhase_ = 0.0f;
     pendingSeconds_ = 0.0;
+}
+
+Game::EnemyPattern Game::currentPattern() const
+{
+    return EnemyPattern::Fan;
+}
+
+float Game::currentPatternInterval() const
+{
+    return fanVolleyInterval;
+}
+
+const char* Game::currentPatternName() const
+{
+    switch (currentPattern()) {
+    case EnemyPattern::Fan:
+        return "FAN";
+    }
+    return "FAN";
+}
+
+void Game::fireEnemyVolley()
+{
+    const Vector2 aim = Vector2Normalize(Vector2Subtract(playerPosition_, cannonPosition_));
+    switch (currentPattern()) {
+    case EnemyPattern::Fan:
+        for (const float angle : volleyAngles) {
+            const Vector2 velocity = Vector2Scale(Vector2Rotate(aim, angle), enemyBulletSpeed);
+            bullets_.push_back({ cannonPosition_, velocity, Shooter::Enemy });
+        }
+        break;
+    }
 }
 
 bool Game::roundOver() const
@@ -116,12 +149,8 @@ void Game::simulate(float seconds, Vector2 moveDirection, bool firing)
 
     enemyFireCooldown_ -= seconds;
     if (enemyFireCooldown_ <= 0.0f) {
-        const Vector2 aim = Vector2Normalize(Vector2Subtract(playerPosition_, cannonPosition_));
-        for (const float angle : volleyAngles) {
-            const Vector2 velocity = Vector2Scale(Vector2Rotate(aim, angle), enemyBulletSpeed);
-            bullets_.push_back({ cannonPosition_, velocity, Shooter::Enemy });
-        }
-        enemyFireCooldown_ += enemyVolleyInterval;
+        fireEnemyVolley();
+        enemyFireCooldown_ += currentPatternInterval();
     }
 
     const Rectangle screen{ 0.0f, 0.0f, static_cast<float>(screenWidth_),
@@ -207,6 +236,7 @@ void Game::draw() const
     DrawText("ENEMY CORE", enemyHudX, 45, 16, mutedText);
     DrawRectangle(enemyHudX, 68, enemyBarWidth, 12, emptyHealthColor);
     DrawRectangle(enemyHudX, 68, enemyBarWidth * enemyHealth_ / enemyMaxHealth, 12, enemyColor);
+    DrawText(currentPatternName(), enemyHudX, 86, 14, mutedText);
 
     const char* controls = "WASD / ARROWS   Move     SPACE   Fire";
     const int footerY = screenHeight_ - 64;

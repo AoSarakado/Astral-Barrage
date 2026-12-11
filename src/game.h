@@ -13,6 +13,7 @@ public:
 
 private:
     enum class Shooter { Player, Enemy };
+    enum class EnemyPattern { Fan };
 
     struct Bullet {
         Vector2 position;
@@ -23,6 +24,11 @@ private:
     void resetRound();
     void simulate(float seconds, Vector2 moveDirection, bool firing);
     bool roundOver() const;
+
+    EnemyPattern currentPattern() const;
+    float currentPatternInterval() const;
+    const char* currentPatternName() const;
+    void fireEnemyVolley();
 
     int screenWidth_;
     int screenHeight_;
@@ -37,5 +43,6 @@ private:
     float enemyFireCooldown_;
     float playerInvulnerability_;
     float enemyHitFlash_;
+    float spiralPhase_;
     double pendingSeconds_;
 };
