@@ -24,20 +24,27 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(pl_mpeg)
 
-add_executable(AstralBarrage src/main.cpp src/game.cpp)
+add_executable(AstralBarrage src/main.cpp src/game.cpp src/combat_vfx.cpp)
 target_link_libraries(AstralBarrage PRIVATE raylib)
 target_include_directories(AstralBarrage PRIVATE ${pl_mpeg_SOURCE_DIR})
 
 add_executable(AstralBarrageRenderBackground src/background_renderer.cpp)
 target_link_libraries(AstralBarrageRenderBackground PRIVATE raylib)
 
-add_custom_target(copy_background ALL
+add_custom_target(copy_background
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/assets/background/kerr_newman.mpg"
         "$<TARGET_FILE_DIR:AstralBarrage>/assets/background/kerr_newman.mpg"
-    DEPENDS AstralBarrage
     VERBATIM
 )
+
+add_custom_target(copy_vfx
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/vfx/combat.png"
+        "$<TARGET_FILE_DIR:AstralBarrage>/assets/vfx/combat.png"
+    VERBATIM
+)
+add_dependencies(AstralBarrage copy_background copy_vfx)
 
 add_custom_target(copy_shaders ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
