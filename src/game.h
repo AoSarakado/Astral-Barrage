@@ -1,5 +1,6 @@
 #pragma once
 
+#include "combat_vfx.h"
 #include "raylib.h"
 
 #include <vector>
@@ -9,7 +10,7 @@ public:
     Game(int screenWidth, int screenHeight);
 
     void update();
-    void draw() const;
+    void draw(Texture2D atlas) const;
 
 private:
     enum class Shooter { Player, Enemy };
@@ -19,6 +20,7 @@ private:
         Vector2 position;
         Vector2 velocity;
         Shooter shooter;
+        float age = 0.0f;
     };
 
     void resetRound();
@@ -45,6 +47,7 @@ private:
     Vector2 cannonPosition_;
     Vector2 playerPosition_;
     std::vector<Bullet> bullets_;
+    CombatVfx effects_;
     int playerHealth_;
     int enemyHealth_;
     float playerFireCooldown_;

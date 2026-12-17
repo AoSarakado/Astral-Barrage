@@ -25,11 +25,18 @@ cmake --build build --config Debug
 .\build\Debug\AstralBarrage.exe
 ```
 
-The build copies `assets/background/kerr_newman.mpg` beside the executable.
+Building `AstralBarrage` deploys `assets/background/kerr_newman.mpg` and
+`assets/vfx/combat.png` under the executable's directory. Keep both files in
+their subdirectories when moving the game. The included atlas is ready to
+play. Unity is only needed to [regenerate the effects](assets/vfx/SOURCE.md).
+
 Use `WASD` or the arrow keys to move within the outlined area. Hold `Space`
-to fire cyan bolts to the right. Dodge the orange volleys and line up a shot
-with the enemy core to damage it. Destroy the core to win. Press `R` after a
-win or loss to restart, or press `Escape` to exit.
+to fire cyan bolts to the right. Watch for the orange ring before each volley.
+Dodge the round tips of incoming shots and line up with the enemy core.
+Trails and flashes do no damage. As the core loses health, the enemy switches
+from fan volleys to aimed shots and then to rotating pairs. Hits trigger
+screen shake, visual effects and synthesized sounds. Destroy the core to win.
+Press `R` after a win or loss to restart, or press `Escape` to exit.
 
 The video is 1280 × 720, 24 FPS, four seconds long, and loops without audio.
 The runtime decodes it on a worker thread, uploads each new frame to a raylib

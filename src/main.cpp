@@ -99,9 +99,8 @@ int main()
 {
     InitWindow(screenWidth, screenHeight, "Astral Barrage");
 
-    const std::filesystem::path videoPath =
-        std::filesystem::path(GetApplicationDirectory()) / "assets" / "background" /
-        "kerr_newman.mpg";
+    const auto assets = std::filesystem::path(GetApplicationDirectory()) / "assets";
+    const auto videoPath = assets / "background" / "kerr_newman.mpg";
     const std::string videoFile = videoPath.string();
     if (!FileExists(videoFile.c_str())) {
         std::cerr << "Background video not found: " << videoFile << '\n';
@@ -144,6 +143,15 @@ int main()
     plm_decode(player, frameSeconds);
     if (!uploadPendingFrame(frames, background)) {
         std::cerr << "Failed to decode background video: " << videoFile << '\n';
+        UnloadTexture(background);
+        plm_destroy(player);
+        CloseWindow();
+        return EXIT_FAILURE;
+    }
+
+    const auto atlasPath = (assets / "vfx" / "combat.png").string();
+    Texture2D atlas = CombatVfx::loadAtlas(atlasPath.c_str());
+    if (!IsTextureValid(atlas)) {
         UnloadTexture(background);
         plm_destroy(player);
         CloseWindow();
@@ -208,13 +216,14 @@ int main()
         BeginDrawing();
         BeginMode2D(camera);
         DrawTexture(background, 0, 0, WHITE);
-        game.draw();
+        game.draw(atlas);
         EndMode2D();
         EndDrawing();
     }
 
     running = false;
     decoder.join();
+    UnloadTexture(atlas);
     UnloadTexture(background);
     plm_destroy(player);
     if (hasHitSound) UnloadSound(hitSound);

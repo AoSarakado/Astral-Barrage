@@ -70,6 +70,7 @@ void Game::resetRound()
 {
     playerPosition_ = { screenWidth_ * 0.18f, enemyPosition_.y };
     bullets_.clear();
+    effects_ = {};
     playerHealth_ = playerMaxHealth;
     enemyHealth_ = enemyMaxHealth;
     playerFireCooldown_ = 0.0f;
@@ -193,7 +194,11 @@ void Game::update()
     decayShake(static_cast<float>(GetFrameTime()));
 
     if (roundOver()) {
-        if (IsKeyPressed(KEY_R)) resetRound();
+        if (IsKeyPressed(KEY_R)) {
+            resetRound();
+        } else {
+            effects_.update(GetFrameTime());
+        }
         return;
     }
 
@@ -216,6 +221,7 @@ void Game::update()
 
 void Game::simulate(float seconds, Vector2 moveDirection, bool firing)
 {
+    effects_.update(seconds);
     const Vector2 nextPosition = Vector2Add(playerPosition_, Vector2Scale(moveDirection, playerSpeed * seconds));
     const Vector2 minPosition{ playerArea_.x + playerTail, playerArea_.y + playerHalfHeight };
     const Vector2 maxPosition{ playerArea_.x + playerArea_.width - playerNose,
@@ -226,6 +232,7 @@ void Game::simulate(float seconds, Vector2 moveDirection, bool firing)
 
     playerFireCooldown_ = std::max(0.0f, playerFireCooldown_ - seconds);
     if (firing && playerFireCooldown_ == 0.0f) {
+        effects_.fire();
         bullets_.push_back({ { playerPosition_.x + playerNose, playerPosition_.y },
                              { playerBulletSpeed, 0.0f }, Shooter::Player });
         playerFireCooldown_ = playerFireInterval;
@@ -240,6 +247,7 @@ void Game::simulate(float seconds, Vector2 moveDirection, bool firing)
     const Rectangle screen{ 0.0f, 0.0f, static_cast<float>(screenWidth_),
                             static_cast<float>(screenHeight_) };
     for (auto bullet = bullets_.begin(); bullet != bullets_.end();) {
+        bullet->age += seconds;
         bullet->position = Vector2Add(bullet->position, Vector2Scale(bullet->velocity, seconds));
         const bool hostile = bullet->shooter == Shooter::Enemy;
         const float radius = hostile ? enemyBulletRadius : playerBulletRadius;
@@ -251,11 +259,14 @@ void Game::simulate(float seconds, Vector2 moveDirection, bool firing)
             if (!hostile) {
                 --enemyHealth_;
                 enemyHitFlash_ = enemyHitFlashDuration;
+                const bool lethal = enemyHealth_ == 0;
+                effects_.hit(CombatVfx::Target::Enemy, lethal ? enemyPosition_ : bullet->position, lethal);
                 addShake(enemyHitShakeSeconds, enemyHitShakeMagnitude);
                 if (hasEnemyHitSound_) PlaySound(enemyHitSound_);
             } else if (playerInvulnerability_ == 0.0f) {
                 --playerHealth_;
                 playerInvulnerability_ = playerHitRecovery;
+                effects_.hit(CombatVfx::Target::Player, playerPosition_, playerHealth_ == 0);
                 addShake(playerHitShakeSeconds, playerHitShakeMagnitude);
                 if (hasHitSound_) PlaySound(hitSound_);
             }
@@ -270,7 +281,7 @@ void Game::simulate(float seconds, Vector2 moveDirection, bool firing)
     }
 }
 
-void Game::draw() const
+void Game::draw(Texture2D atlas) const
 {
     DrawRectangleLinesEx(playerArea_, 2.0f, outlineColor);
     DrawRectangleLinesEx(playerArea_, 1.0f, playerAreaColor);
@@ -282,10 +293,8 @@ void Game::draw() const
                  { playerX - playerTail, playerY + playerHalfHeight }, outlineColor);
     DrawTriangle({ playerX + 22.0f, playerY }, { playerX - 14.0f, playerY - 12.0f },
                  { playerX - 14.0f, playerY + 12.0f }, playerColor);
-    DrawCircleV(playerPosition_, playerHitRadius + 2.0f, outlineColor);
-    DrawCircleV(playerPosition_, playerHitRadius,
-                playerInvulnerability_ > 0.0f ? enemyCoreColor : RAYWHITE);
 
+    if (!roundOver()) CombatVfx::drawWindup(atlas, enemyPosition_, cannonPosition_, enemyFireCooldown_);
     DrawLineEx(cannonPosition_, enemyPosition_, 13.0f, outlineColor);
     DrawLineEx(cannonPosition_, enemyPosition_, 3.0f, enemyColor);
     DrawCircleV(cannonPosition_, 15.0f, outlineColor);
@@ -295,17 +304,26 @@ void Game::draw() const
     DrawCircleV(enemyPosition_, enemyHitRadius - 6.0f, outlineColor);
     DrawCircleV(enemyPosition_, 13.0f, enemyHealth_ > 0 ? enemyCoreColor : emptyHealthColor);
 
+    BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+    effects_.drawBursts(atlas, { playerX + playerNose, playerY });
+    for (const Bullet& bullet : bullets_) {
+        if (bullet.shooter == Shooter::Player) {
+            CombatVfx::drawBolt(atlas, bullet.position, bullet.age);
+        } else {
+            CombatVfx::drawEnemyTrail(atlas, bullet.position, bullet.velocity, bullet.age);
+        }
+    }
+    EndBlendMode();
+
+    // Keep the hit circle and every hostile round readable over bright effects.
+    DrawCircleV(playerPosition_, playerHitRadius + 2.0f, outlineColor);
+    DrawCircleV(playerPosition_, playerHitRadius,
+                playerInvulnerability_ > 0.0f ? enemyCoreColor : RAYWHITE);
     for (const Bullet& bullet : bullets_) {
         if (bullet.shooter == Shooter::Enemy) {
             DrawCircleV(bullet.position, enemyBulletRadius + 2.0f, outlineColor);
             DrawCircleV(bullet.position, enemyBulletRadius, enemyColor);
             DrawCircleV(bullet.position, 3.0f, enemyCoreColor);
-        } else {
-            const Vector2 tail{ bullet.position.x - 17.0f, bullet.position.y };
-            DrawLineEx(tail, bullet.position, 9.0f, outlineColor);
-            DrawCircleV(bullet.position, playerBulletRadius + 1.0f, outlineColor);
-            DrawLineEx(tail, bullet.position, 5.0f, playerColor);
-            DrawCircleV(bullet.position, playerBulletRadius, playerColor);
         }
     }
 
